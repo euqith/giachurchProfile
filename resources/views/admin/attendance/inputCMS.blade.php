@@ -91,7 +91,7 @@
             <i class="ri-user-add-line text-blue-600"></i> Pencatatan Kehadiran
           </h5>
           <p class="text-[11px] text-slate-400 mt-0.5">
-            Ketik nama / alias → Enter → ketik lagi. Panah ↑↓ untuk memilih saran lain. Nama yang tidak dikenal bisa langsung ditambah sebagai tamu.
+            Ketik nama / alias → Enter atau Tab → ketik lagi. Panah ↑↓ untuk memilih saran lain. Nama yang tidak dikenal bisa langsung ditambah sebagai tamu.
           </p>
         </div>
 
@@ -638,6 +638,78 @@
     }
 
     // 3. LIVE SEARCH & AUTO-SUGGEST
+    let currentSuggestions = [];
+    let selectedSuggestionIndex = -1;
+
+    function scoreJemaatMatch(j, query) {
+      const nama = (j.nama_asli || '').toLowerCase();
+      const alias1 = (j.alias_1 || '').toLowerCase();
+      const alias2 = (j.alias_2 || '').toLowerCase();
+      const keluarga = (j.keluarga || '').toLowerCase();
+
+      // Prioritas 1: Nama Asli
+      if (nama === query) return 1000;
+      if (nama.startsWith(query)) return 800;
+      const namaWords = nama.split(/\s+/);
+      if (namaWords.some(w => w.startsWith(query))) return 700;
+      if (nama.includes(query)) return 600;
+
+      // Prioritas 2: Alias
+      if (alias1 === query || alias2 === query) return 500;
+      if (alias1.startsWith(query) || alias2.startsWith(query)) return 400;
+      const aliasWords = `${alias1} ${alias2}`.trim().split(/\s+/);
+      if (aliasWords.some(w => w && w.startsWith(query))) return 350;
+      if (alias1.includes(query) || alias2.includes(query)) return 300;
+
+      // Prioritas 3: Keluarga (paling akhir agar nama/alias selalu di atas)
+      if (keluarga === query) return 180;
+      if (keluarga.startsWith(query)) return 150;
+      if (keluarga.includes(query)) return 100;
+
+      return 0;
+    }
+
+    function getFilteredSuggestions(query) {
+      const q = (query || '').trim().toLowerCase();
+      if (!q) return [];
+
+      return masterJemaat
+        .map(j => ({
+          jemaat: j,
+          score: !presentList.some(p => String(p.id) === String(j.id)) ? scoreJemaatMatch(j, q) : 0
+        }))
+        .filter(item => item.score > 0)
+        .sort((a, b) => {
+          if (b.score !== a.score) return b.score - a.score;
+          return (a.jemaat.nama_asli || '').localeCompare(b.jemaat.nama_asli || '', 'id');
+        })
+        .map(item => item.jemaat);
+    }
+
+    function updateSuggestionHighlight() {
+      const items = suggestionsBox.querySelectorAll('[data-suggestion-index]');
+      items.forEach(el => {
+        const idx = Number(el.getAttribute('data-suggestion-index'));
+        const badge = el.querySelector('.suggestion-action-badge');
+        if (idx === selectedSuggestionIndex) {
+          el.classList.add('bg-blue-50', 'border-l-4', 'border-l-blue-600');
+          el.classList.remove('bg-white', 'border-l-transparent');
+          if (badge) {
+            badge.textContent = 'Enter / Tab ↵';
+            badge.className = 'suggestion-action-badge text-[11px] font-bold text-white bg-blue-600 px-2.5 py-1 rounded-lg shadow-xs';
+          }
+          el.scrollIntoView({ block: 'nearest' });
+        } else {
+          el.classList.remove('bg-blue-50', 'border-l-4', 'border-l-blue-600');
+          el.classList.add('bg-white', 'border-l-transparent');
+          if (badge) {
+            badge.textContent = '+ Pilih';
+            badge.className = 'suggestion-action-badge text-blue-600 font-semibold text-xs';
+          }
+        }
+      });
+    }
+
     searchInput.addEventListener('input', function() {
       const query = this.value.trim().toLowerCase();
 
@@ -646,69 +718,109 @@
       }
 
       if (query.length === 0) {
+        currentSuggestions = [];
+        selectedSuggestionIndex = -1;
         suggestionsBox.classList.add('hidden');
         return;
       }
 
-      const filtered = masterJemaat.filter(j => {
-        const matchName = j.nama_asli.toLowerCase().includes(query);
-        const matchAlias1 = j.alias_1 && j.alias_1.toLowerCase().includes(query);
-        const matchAlias2 = j.alias_2 && j.alias_2.toLowerCase().includes(query);
-        const matchKeluarga = j.keluarga && j.keluarga.toLowerCase().includes(query);
-        const notAddedYet = !presentList.some(p => String(p.id) === String(j.id));
-        return (matchName || matchAlias1 || matchAlias2 || matchKeluarga) && notAddedYet;
-      });
-
-      renderSuggestions(filtered, query);
+      const filtered = getFilteredSuggestions(query);
+      renderSuggestions(filtered, this.value.trim());
     });
 
     searchInput.addEventListener('keydown', function(e) {
+      const isBoxVisible = !suggestionsBox.classList.contains('hidden');
+
+      if (e.key === 'ArrowDown') {
+        if (isBoxVisible && currentSuggestions.length > 0) {
+          e.preventDefault();
+          selectedSuggestionIndex = (selectedSuggestionIndex + 1) % currentSuggestions.length;
+          updateSuggestionHighlight();
+        }
+        return;
+      }
+
+      if (e.key === 'ArrowUp') {
+        if (isBoxVisible && currentSuggestions.length > 0) {
+          e.preventDefault();
+          selectedSuggestionIndex = (selectedSuggestionIndex - 1 + currentSuggestions.length) % currentSuggestions.length;
+          updateSuggestionHighlight();
+        }
+        return;
+      }
+
+      if (e.key === 'Escape') {
+        if (isBoxVisible) {
+          e.preventDefault();
+          suggestionsBox.classList.add('hidden');
+        }
+        return;
+      }
+
+      if (e.key === 'Tab') {
+        if (isBoxVisible && currentSuggestions.length > 0) {
+          e.preventDefault();
+          const chosen = currentSuggestions[selectedSuggestionIndex] || currentSuggestions[0];
+          if (chosen) addPerson(chosen);
+        }
+        return;
+      }
+
       if (e.key === 'Enter') {
         e.preventDefault();
         const query = this.value.trim();
         if (query.length > 0) {
-          const firstMatch = masterJemaat.find(j =>
-            !presentList.some(p => String(p.id) === String(j.id)) &&
-            (j.nama_asli.toLowerCase().includes(query.toLowerCase()) ||
-              (j.alias_1 && j.alias_1.toLowerCase().includes(query.toLowerCase())))
-          );
-
-          if (firstMatch) addPerson(firstMatch);
-          else addAsGuest(query);
+          if (currentSuggestions.length > 0) {
+            const chosen = currentSuggestions[selectedSuggestionIndex] || currentSuggestions[0];
+            addPerson(chosen);
+          } else {
+            const matches = getFilteredSuggestions(query);
+            if (matches.length > 0) addPerson(matches[0]);
+            else addAsGuest(query);
+          }
         }
       }
     });
 
     function renderSuggestions(list, query) {
       suggestionsBox.innerHTML = '';
+      currentSuggestions = list.slice(0, 10);
 
-      if (list.length === 0) {
+      if (currentSuggestions.length === 0) {
+        selectedSuggestionIndex = -1;
         suggestionsBox.innerHTML = `
-          <div class="p-3 text-xs text-slate-500 flex justify-between items-center">
+          <div class="p-3 text-xs text-slate-500 flex justify-between items-center bg-emerald-50/40">
             <span>Nama "<strong>${query}</strong>" tidak terdaftar.</span>
             <button type="button" onclick="addAsGuest('${query.replace(/'/g, "\\'")}')" class="bg-emerald-600 hover:bg-emerald-700 text-white px-3 py-1 rounded-lg text-[11px] font-semibold transition">
-              + Tambah sbg Tamu
+              + Tambah sbg Tamu (Enter)
             </button>
           </div>
         `;
       } else {
-        list.slice(0, 10).forEach(item => {
+        selectedSuggestionIndex = 0;
+        currentSuggestions.forEach((item, idx) => {
           const div = document.createElement('div');
-          div.className = 'p-3 hover:bg-blue-50 cursor-pointer flex items-center justify-between text-xs transition';
+          div.setAttribute('data-suggestion-index', String(idx));
+          div.className = 'p-3 border-l-4 border-l-transparent bg-white hover:bg-blue-50 cursor-pointer flex items-center justify-between text-xs transition';
 
           let aliases = [item.alias_1, item.alias_2].filter(Boolean).join(' / ');
-          let subtext = [aliases, item.cabang?.nama_cabang || 'Darmo'].filter(Boolean).join(' · ');
+          let subtext = [aliases, item.keluarga, item.cabang?.nama_cabang || 'Darmo'].filter(Boolean).join(' · ');
 
           div.innerHTML = `
             <div>
               <div class="font-bold text-slate-800">${item.nama_asli}</div>
               <div class="text-[11px] text-slate-400">${subtext || item.status}</div>
             </div>
-            <span class="text-blue-600 font-semibold text-xs">+ Pilih</span>
+            <span class="suggestion-action-badge text-blue-600 font-semibold text-xs">+ Pilih</span>
           `;
+          div.addEventListener('mouseenter', () => {
+            selectedSuggestionIndex = idx;
+            updateSuggestionHighlight();
+          });
           div.onclick = () => addPerson(item);
           suggestionsBox.appendChild(div);
         });
+        updateSuggestionHighlight();
       }
 
       suggestionsBox.classList.remove('hidden');
@@ -719,6 +831,8 @@
       saveSessionState();
       updateAttendanceListUI();
       searchInput.value = '';
+      currentSuggestions = [];
+      selectedSuggestionIndex = -1;
       suggestionsBox.classList.add('hidden');
       searchInput.focus();
       if (modeSentuhCheckbox.checked) renderTouchModeGrid();
@@ -746,6 +860,8 @@
       saveSessionState();
       updateAttendanceListUI();
       searchInput.value = '';
+      currentSuggestions = [];
+      selectedSuggestionIndex = -1;
       suggestionsBox.classList.add('hidden');
       searchInput.focus();
       if (modeSentuhCheckbox.checked) renderTouchModeGrid();
@@ -917,7 +1033,7 @@
       if (includeNames && presentList.length > 0) {
         text += `\n\n*Daftar Nama Hadir:*\n`;
         presentList.forEach((item, index) => {
-          text += `${index + 1}. ${item.nama_asli} (${item.status})\n`;
+          text += `${index + 1}. ${item.nama_asli}\n`;
         });
       }
 

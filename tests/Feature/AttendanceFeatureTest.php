@@ -286,3 +286,16 @@ test('dashboard report includes categories breakdown data', function () {
     $response->assertSee('Lansia');
     $response->assertSee('Tamu');
 });
+
+test('attendance input page uses relevance scoring, keyboard navigation, and omits status in WA list', function () {
+    $user = User::factory()->create(['role' => 'admin']);
+
+    $response = $this->actingAs($user)->get(route('admin.attendance.input'));
+
+    $response->assertStatus(200);
+    $response->assertSee('scoreJemaatMatch', false);
+    $response->assertSee('updateSuggestionHighlight', false);
+    $response->assertSee("e.key === 'Tab'", false);
+    $response->assertSee('text += `${index + 1}. ${item.nama_asli}\\n`;', false);
+    $response->assertDontSee('text += `${index + 1}. ${item.nama_asli} (${item.status})\\n`;', false);
+});
