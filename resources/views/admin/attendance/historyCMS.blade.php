@@ -97,7 +97,7 @@
             <th class="py-3.5 px-4">LOKASI</th>
             <th class="py-3.5 px-4">PETUGAS</th>
             <th class="py-3.5 px-4 text-center">HADIR</th>
-            <th class="py-3.5 px-4 text-center w-28">AKSI</th>
+            <th class="py-3.5 px-4 text-center w-44">AKSI</th>
           </tr>
         </thead>
         <tbody class="divide-y divide-slate-100 text-slate-700">
@@ -149,10 +149,17 @@
 
               <!-- Aksi -->
               <td class="py-4 px-4 text-center">
-                <button type="button" @click="openDetail({{ $session->id }})"
-                  class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-slate-100 hover:bg-blue-50 text-slate-700 hover:text-blue-700 font-semibold text-xs border border-slate-200/60 transition">
-                  <i class="ri-eye-line text-xs"></i> Detail
-                </button>
+                <div class="inline-flex items-center justify-center gap-1.5">
+                  <button type="button" @click="openWAModal({{ $session->id }})"
+                    class="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-emerald-50 hover:bg-emerald-600 text-emerald-700 hover:text-white font-semibold text-xs border border-emerald-200/70 transition"
+                    title="Ringkasan & Kirim WhatsApp">
+                    <i class="ri-whatsapp-line text-sm"></i> WA
+                  </button>
+                  <button type="button" @click="openDetail({{ $session->id }})"
+                    class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-slate-100 hover:bg-blue-50 text-slate-700 hover:text-blue-700 font-semibold text-xs border border-slate-200/60 transition">
+                    <i class="ri-eye-line text-xs"></i> Detail
+                  </button>
+                </div>
               </td>
             </tr>
           @empty
@@ -362,6 +369,77 @@
 
   </div>
 
+  <!-- MODAL RINGKASAN WHATSAPP (SAMA PERSIS DENGAN INPUT ABSENSI) -->
+  <div x-show="isWAModalOpen" style="display: none;"
+    class="fixed inset-0 z-50 bg-slate-900/50 flex items-center justify-center p-4">
+    <div class="bg-white p-6 rounded-3xl w-full max-w-lg shadow-2xl mx-4 relative"
+      @click.outside="closeWAModal()">
+
+      <!-- Header Modal -->
+      <div class="flex justify-between items-start mb-1">
+        <div class="flex items-center gap-2.5">
+          <i class="ri-whatsapp-line text-emerald-500 text-2xl font-semibold"></i>
+          <h3 class="font-bold text-slate-900 text-lg">Ringkasan untuk WhatsApp</h3>
+        </div>
+        <button type="button" @click="closeWAModal()"
+          class="text-slate-400 hover:text-slate-600 font-bold text-lg">✕</button>
+      </div>
+      <p class="text-xs text-slate-500 mb-5 pl-8">Salin lalu tempel ke grup WhatsApp jemaat/pengurus.</p>
+
+      <!-- Kirim Langsung Ke Box -->
+      <div class="bg-emerald-50/60 border border-emerald-200/80 rounded-2xl p-4 mb-4 space-y-3">
+        <label class="block text-xs font-bold text-emerald-950">Kirim langsung ke</label>
+        <div class="flex items-center gap-2">
+          <select x-model="waContact"
+            class="w-full text-xs bg-white border border-slate-300 rounded-xl px-3.5 py-2.5 text-slate-800 outline-none focus:border-emerald-500">
+            <option value="6281703872525">Pengurus Ibadah · +62 81703872525</option>
+            <option value="6281234567890">Admin Utama · +62 81234567890</option>
+          </select>
+          <button type="button" @click="sendDirectWA()" style="background-color: #059669 !important;"
+            class="shrink-0 bg-emerald-600 hover:bg-emerald-700 text-white px-4 py-2.5 rounded-xl text-xs font-bold transition flex items-center gap-1.5 shadow-sm">
+            <i class="ri-send-plane-fill"></i> Kirim WA
+          </button>
+        </div>
+        <p class="text-[11px] text-emerald-800/80 leading-tight">
+          Pesan akan terbuka di WhatsApp dengan teks terisi; tekan kirim di WhatsApp.
+        </p>
+      </div>
+
+      <!-- Toggle Switch Sertakan Daftar Nama -->
+      <div class="flex items-center gap-3 mb-4 cursor-pointer select-none" @click="toggleSwitchNames()">
+        <div class="w-12 h-6 rounded-full p-1 transition-colors duration-200 flex items-center"
+          :style="waIncludeNames ? 'background-color: #10b981;' : 'background-color: #cbd5e1;'">
+          <div class="w-4 h-4 bg-white rounded-full shadow-md transform transition-transform duration-200"
+            :style="waIncludeNames ? 'transform: translateX(24px);' : 'transform: translateX(0px);'"></div>
+        </div>
+        <span class="text-xs font-semibold text-slate-700">Sertakan daftar nama yang hadir</span>
+      </div>
+
+      <!-- Textarea Pratinjau Teks Laporan WA -->
+      <div class="mb-5">
+        <textarea id="history-wa-text-preview" x-model="waTextPreview" rows="7" readonly
+          class="w-full text-xs font-mono bg-slate-50 border border-slate-200 rounded-2xl p-4 text-slate-800 outline-none resize-none"></textarea>
+      </div>
+
+      <!-- Footer Action Buttons -->
+      <div class="flex items-center justify-end gap-2.5">
+        <button type="button" @click="closeWAModal()"
+          class="px-5 py-2.5 rounded-xl border border-slate-300 text-slate-700 text-xs font-semibold hover:bg-slate-50 transition">
+          Tutup
+        </button>
+        <button type="button" @click="openWAPicker()"
+          class="px-4 py-2.5 rounded-xl border border-emerald-500 text-emerald-700 bg-white hover:bg-emerald-50 text-xs font-semibold transition flex items-center gap-1.5">
+          <i class="ri-whatsapp-line text-emerald-600 text-sm"></i> Pilih Kontak di WA
+        </button>
+        <button type="button" @click="copyWAText()"
+          class="px-5 py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 text-xs font-semibold transition flex items-center gap-1.5">
+          <i class="ri-file-copy-line text-slate-600 text-sm"></i> Salin
+        </button>
+      </div>
+
+    </div>
+  </div>
+
 </div>
 
 <!-- Alpine Script for History Modal & Editing -->
@@ -369,12 +447,18 @@
   function historyManager() {
     return {
       isModalOpen: false,
+      isWAModalOpen: false,
       isSaving: false,
       currentSessionId: null,
       allMasterJemaat: @json($jemaats),
       searchAddQuery: '',
       candidateList: [],
       showCandidateDropdown: false,
+
+      waContact: '6281703872525',
+      waIncludeNames: false,
+      waTextPreview: '',
+      waSessionData: null,
 
       modalData: {
         id: null,
@@ -419,6 +503,92 @@
 
       closeModal() {
         this.isModalOpen = false;
+      },
+
+      openWAModal(sessionId) {
+        fetch(`/admin/attendance/history/${sessionId}`)
+          .then(res => res.json())
+          .then(data => {
+            this.waSessionData = data;
+            this.waIncludeNames = false;
+            this.generateWAText();
+            this.isWAModalOpen = true;
+          })
+          .catch(err => {
+            alert('Gagal memuat data laporan WhatsApp: ' + err.message);
+          });
+      },
+
+      closeWAModal() {
+        this.isWAModalOpen = false;
+      },
+
+      toggleSwitchNames() {
+        this.waIncludeNames = !this.waIncludeNames;
+        this.generateWAText();
+      },
+
+      generateWAText() {
+        if (!this.waSessionData) return;
+
+        const d = this.waSessionData;
+        const dateVal = d.tanggal;
+        const ibadahVal = d.nama_ibadah || 'Ibadah Umum';
+        const sesiVal = d.nama_sesi ? ` (${d.nama_sesi})` : '';
+        const lokasiVal = d.nama_cabang || 'Darmo';
+        const petugasVal = d.nama_petugas || 'Christian';
+        const details = d.details || [];
+
+        const anggotaCount = details.length > 0
+          ? details.filter(p => p.status !== 'Tamu').length
+          : (d.total_anggota ?? 0);
+        const tamuCount = details.length > 0
+          ? details.filter(p => p.status === 'Tamu').length
+          : (d.total_tamu ?? 0);
+        const totalHadir = details.length > 0 ? details.length : (d.total_hadir ?? (anggotaCount + tamuCount));
+
+        let formattedDate = dateVal;
+        if (dateVal) {
+          const dateObj = new Date(dateVal);
+          const options = { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' };
+          formattedDate = dateObj.toLocaleDateString('id-ID', options);
+        }
+
+        let text = `*Laporan Kehadiran - Gereja Isa Almasih Surabaya*\n`;
+        text += `Tanggal: ${formattedDate}\n`;
+        text += `Ibadah: ${ibadahVal}${sesiVal} - ${lokasiVal}\n`;
+        text += `Total Hadir: *${totalHadir} orang* (${anggotaCount} anggota, ${tamuCount} tamu)\n`;
+        text += `Petugas: ${petugasVal}`;
+
+        if (this.waIncludeNames && details.length > 0) {
+          text += `\n\n*Daftar Nama Hadir:*\n`;
+          details.forEach((item, index) => {
+            text += `${index + 1}. ${item.nama_jemaat}\n`;
+          });
+        }
+
+        this.waTextPreview = text;
+      },
+
+      sendDirectWA() {
+        const text = encodeURIComponent(this.waTextPreview);
+        window.open(`https://wa.me/${this.waContact}?text=${text}`, '_blank');
+      },
+
+      openWAPicker() {
+        const text = encodeURIComponent(this.waTextPreview);
+        window.open(`https://wa.me/?text=${text}`, '_blank');
+      },
+
+      copyWAText() {
+        const textarea = document.getElementById('history-wa-text-preview');
+        if (textarea) {
+          textarea.select();
+          document.execCommand('copy');
+        } else if (navigator.clipboard) {
+          navigator.clipboard.writeText(this.waTextPreview);
+        }
+        alert('Teks ringkasan berhasil disalin ke clipboard!');
       },
 
       filterCandidate() {

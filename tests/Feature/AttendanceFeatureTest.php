@@ -299,3 +299,16 @@ test('attendance input page uses relevance scoring, keyboard navigation, and omi
     $response->assertSee('text += `${index + 1}. ${item.nama_asli}\\n`;', false);
     $response->assertDontSee('text += `${index + 1}. ${item.nama_asli} (${item.status})\\n`;', false);
 });
+
+test('attendance history page includes whatsapp report button and modal matching input page', function () {
+    $user = User::factory()->create(['role' => 'admin']);
+
+    $response = $this->actingAs($user)->get(route('admin.attendance.history'));
+
+    $response->assertStatus(200);
+    $response->assertSee('openWAModal', false);
+    $response->assertSee('Ringkasan untuk WhatsApp');
+    $response->assertSee('Sertakan daftar nama yang hadir');
+    $response->assertSee('text += `${index + 1}. ${item.nama_jemaat}\\n`;', false);
+    $response->assertDontSee('(${item.status})', false);
+});
